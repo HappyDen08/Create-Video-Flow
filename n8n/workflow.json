@@ -1,0 +1,1672 @@
+[
+  {
+    "id": "shortsWorkflow001",
+    "name": "Shorts Telegram",
+    "active": false,
+    "nodes": [
+      {
+        "id": "2da5e341-d666-552c-9d11-8222388c1934",
+        "name": "Telegram Trigger",
+        "type": "n8n-nodes-base.telegramTrigger",
+        "typeVersion": 1.5,
+        "position": [
+          0,
+          600
+        ],
+        "parameters": {
+          "updates": [
+            "message",
+            "callback_query"
+          ],
+          "additionalFields": {
+            "userIds": "__ALLOWED_TG_USER_IDS__"
+          }
+        },
+        "credentials": {
+          "telegramApi": {
+            "id": "shortsTelegram001",
+            "name": "Telegram local"
+          }
+        },
+        "webhookId": "7c0e2b1a-4d5f-4b8e-9a61-3e2f9c8d1b47"
+      },
+      {
+        "id": "16a83fc6-58b3-5350-9311-54b118f5ad9b",
+        "name": "Allowed",
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2.2,
+        "position": [
+          220,
+          600
+        ],
+        "parameters": {
+          "conditions": {
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "strict",
+              "version": 2
+            },
+            "conditions": [
+              {
+                "id": "0d6a3c2e-5b41-4f7a-8e19-6c2b7d4a9f30",
+                "leftValue": "={{ '__ALLOWED_TG_USER_IDS__'.split(',').includes(String($json.message?.from?.id ?? $json.callback_query?.from?.id)) }}",
+                "rightValue": "",
+                "operator": {
+                  "type": "boolean",
+                  "operation": "true",
+                  "singleValue": true
+                }
+              }
+            ],
+            "combinator": "and"
+          },
+          "options": {}
+        }
+      },
+      {
+        "id": "a42f9e1f-5de1-5ffd-bc70-0185a8ab81c3",
+        "name": "Parse",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          440,
+          600
+        ],
+        "parameters": {
+          "mode": "runOnceForEachItem",
+          "jsCode": "const ASKS = {\"script\": [\"правки сценарію\", \"Відповідай на це повідомлення: що змінити в сценарії.\"], \"scenes\": [\"правки сцен\", \"Відповідай на це повідомлення: що змінити в сценах, кольорах чи переходах.\"], \"title\": [\"правки назви\", \"Відповідай на це повідомлення: якою має бути назва.\"], \"description\": [\"правки опису\", \"Відповідай на це повідомлення: що змінити в описі.\"], \"tags\": [\"правки тегів\", \"Відповідай на це повідомлення: які теги додати чи прибрати.\"], \"thumbnail\": [\"правки обкладинки\", \"Відповідай на це повідомлення: який текст має бути на обкладинці.\"], \"own_title\": [\"своя назва\", \"Відповідай на це повідомлення своєю назвою, до 100 символів.\"], \"own_description\": [\"свій опис\", \"Відповідай на це повідомлення своїм описом.\"], \"own_tags\": [\"свої теги\", \"Відповідай на це повідомлення тегами через кому.\"], \"own_thumbnail\": [\"своя обкладинка\", \"Відповідай на це повідомлення картинкою, краще вертикальною 1080×1920.\"], \"schedule\": [\"час публікації\", \"Відповідай на це повідомлення датою й часом за Києвом, наприклад 2026-12-20 18:00. До того часу відео буде приватним.\"]};\nconst LABELS = Object.fromEntries(Object.entries(ASKS).map(([target, [label]]) => [label, target]));\nconst META_FIELDS = ['title', 'description', 'tags', 'thumbnail'];\nconst u = $json;\nconst out = { kind: 'ignore' };\nconst set = (fields) => Object.assign(out, fields);\nconst ai = (kind, mode, notice, instruction = null, field = null) =>\n  set({ kind: 'ai', ai: { kind, mode, instruction, field }, notice });\nif (u.callback_query) {\n  const q = u.callback_query;\n  out.query_id = q.id;\n  out.chat_id = q.message?.chat?.id;\n  const [, action, id, a, b] = /^([a-z]{1,2}):(\\d{1,9})(?:-([a-z_]{1,20}))?(?:-([a-z]{1,20}))?$/.exec(q.data ?? '') ?? [];\n  out.video_id = Number(id);\n  if (!out.chat_id) out.kind = 'ignore';\n  else if (q.data === 'c:edit') set({ kind: 'ask', prompt: 'Інструкції каналу. Відповідай на це повідомлення інструкціями для всіх відео: тема каналу, аудиторія, тон, що робити завжди і чого ніколи. Можна будь-якою мовою.' });\n  else if (q.data === 'c:clear') out.kind = 'clearchannel';\n  else if (action === 'v' && ['uk', 'ru', 'en'].includes(a) && b) {\n    set({ kind: 'narrator', lang: a, voice: b, notice: 'Пишу сценарій.' });\n    out.ai = { kind: 'script', mode: 'new', instruction: null, field: null };\n  }\n  else if (action === 'sa' || action === 'vo') set({ kind: 'voice', next: action === 'vo', notice: 'Озвучую.' });\n  else if (action === 'sr') ai('script', 'variant', 'Пишу інший варіант.');\n  else if (action === 'va' || action === 'pr') {\n    ai('scenes', action === 'va' ? 'new' : 'variant', 'Підбираю сцени й рендерю превʼю: кілька хвилин.');\n  }\n  else if (action === 'pa') {\n    set({ kind: 'final', notice: 'Рендерю фінальну версію: кілька хвилин.' });\n    out.ai = { kind: 'meta', mode: 'new', instruction: null, field: null };\n  }\n  else if (action === 'mr') ai('meta', 'variant', 'Пишу інший варіант.');\n  else if (action === 'p' && ['public', 'unlisted'].includes(a)) set({ kind: 'publish', privacy: a, notice: 'Завантажую на YouTube.' });\n  else if (action === 'e' && ASKS[a]) set({ kind: 'ask', prompt: `Відео ${id} · ${ASKS[a][0]}. ${ASKS[a][1]}` });\n} else if (u.message) {\n  const msg = u.message;\n  out.chat_id = msg.chat.id;\n  const text = (msg.text ?? '').trim();\n  const command = text.split('@')[0];\n  const reply = msg.reply_to_message?.from?.is_bot ? (msg.reply_to_message.text ?? '') : null;\n  const asked = /^Відео (\\d{1,9}) · ([^.\\n]{1,40})\\./.exec(reply ?? '');\n  const target = asked ? LABELS[asked[2]] : null;\n  if (asked) out.video_id = Number(asked[1]);\n  const image = msg.photo?.at(-1)?.file_id\n    ?? (/^image\\//.test(msg.document?.mime_type ?? '') ? msg.document.file_id : null);\n  if (command === '/start' || command === '/help') set({ kind: 'say', text: 'Напиши тему й напрям відео одним повідомленням. Я напишу сценарій, озвучу, змонтую й підготую назву, опис, теги та обкладинку для YouTube. На кожному кроці можна внести правки.\\n\\n/channel — інструкції для всіх відео: стиль, тон, аудиторія.' });\n  else if (command === '/channel') out.kind = 'channel';\n  else if (reply?.startsWith('Інструкції каналу.')) {\n    set(text ? { kind: 'setchannel', text } : { kind: 'say', text: 'Потрібен текст інструкцій.' });\n  }\n  else if (target === 'own_thumbnail') {\n    set(image ? { kind: 'cover', file_id: image } : { kind: 'say', text: 'Надішли картинку у відповідь на те повідомлення.' });\n  }\n  else if (target && !text) set({ kind: 'say', text: 'Потрібна текстова відповідь.' });\n  else if (target === 'schedule') set({ kind: 'publish', publish_at: text });\n  else if (target?.startsWith('own_')) set({ kind: 'own', field: target.slice(4), value: text });\n  else if (target) {\n    const meta = META_FIELDS.includes(target);\n    ai(meta ? 'meta' : target, 'edit', '', text, meta ? target : null);\n  }\n  else if (reply !== null) set({ kind: 'say', text: 'Щоб внести правки, натисни кнопку під потрібним повідомленням. Нову тему надсилай окремим повідомленням, не відповіддю.' });\n  else if (text && !text.startsWith('/')) set({ kind: 'topic', text });\n}\nreturn { json: out };"
+        }
+      },
+      {
+        "id": "ef0ec2cd-b7f1-5df7-94eb-aacb9ab0af0b",
+        "name": "Has Query",
+        "type": "n8n-nodes-base.switch",
+        "typeVersion": 3.2,
+        "position": [
+          660,
+          400
+        ],
+        "parameters": {
+          "mode": "expression",
+          "numberOutputs": 2,
+          "output": "={{ $json.query_id ? 0 : 1 }}"
+        }
+      },
+      {
+        "id": "5683bf6e-0618-501b-982e-d31bca66eae8",
+        "name": "Answer Callback",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          880,
+          400
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://tg-proxy:8080/answerCallbackQuery",
+          "options": {},
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ callback_query_id: $json.query_id, text: $json.notice ?? '' }) }}"
+        },
+        "onError": "continueRegularOutput"
+      },
+      {
+        "id": "aac34ef8-b749-5f79-af79-c1a94656b10e",
+        "name": "Route",
+        "type": "n8n-nodes-base.switch",
+        "typeVersion": 3.2,
+        "position": [
+          660,
+          700
+        ],
+        "parameters": {
+          "mode": "expression",
+          "numberOutputs": 14,
+          "output": "={{ ['say', 'topic', 'narrator', 'ai', 'voice', 'final', 'own', 'cover', 'publish', 'ask', 'channel', 'setchannel', 'clearchannel', 'ignore'].indexOf($json.kind) }}"
+        }
+      },
+      {
+        "id": "85a8df00-9831-5cc7-be1a-ee0a341fe1aa",
+        "name": "Send Failed",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          3300,
+          1500
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://tg-proxy:8080/sendMessage",
+          "options": {},
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, parse_mode: 'HTML', text: ('Помилка: ' + String($json.error?.message ?? 'невідома помилка').slice(0, 500)).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }) }}"
+        }
+      },
+      {
+        "id": "a5d55ebf-78a2-5121-97c3-0cc941fe5818",
+        "name": "Result",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          2860,
+          700
+        ],
+        "parameters": {}
+      },
+      {
+        "id": "44df5db1-db37-5944-b5cd-fff4eb32522b",
+        "name": "Reply",
+        "type": "n8n-nodes-base.switch",
+        "typeVersion": 3.2,
+        "position": [
+          3080,
+          700
+        ],
+        "parameters": {
+          "mode": "expression",
+          "numberOutputs": 3,
+          "output": "={{ !($json.message || $json.media || $json.id) ? 0 : $json.media ? 1 : 2 }}"
+        }
+      },
+      {
+        "id": "e25755d9-1b21-5d6c-b526-958dd076d035",
+        "name": "Send Problem",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          3300,
+          540
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://tg-proxy:8080/sendMessage",
+          "options": {},
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, parse_mode: 'HTML', text: ('Не вийшло: ' + String($json.detail ?? JSON.stringify($json)).slice(0, 800)).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }) }}"
+        }
+      },
+      {
+        "id": "32145836-3565-5977-9f7f-22a7d7e17591",
+        "name": "Send Media",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          3300,
+          700
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://tg-proxy:8080/{{ $json.media.method }}",
+          "options": {
+            "timeout": 600000
+          },
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, [$json.media.field]: 'file://' + $json.media.path, caption: $json.media.caption }) }}"
+        }
+      },
+      {
+        "id": "ef6c7666-0838-5daf-a098-23aa3b41dfe8",
+        "name": "Send Message",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          3520,
+          780
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://tg-proxy:8080/sendMessage",
+          "options": {},
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: $('Result').first().json.message.text, parse_mode: 'HTML', ...($('Result').first().json.message.buttons.length ? { reply_markup: { inline_keyboard: $('Result').first().json.message.buttons } } : {}) }) }}"
+        }
+      },
+      {
+        "id": "139649c8-4288-539f-9315-0d1adaf4db29",
+        "name": "Send Text",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          900,
+          0
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://tg-proxy:8080/sendMessage",
+          "options": {},
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ chat_id: $json.chat_id, text: $json.text }) }}"
+        }
+      },
+      {
+        "id": "f54e2317-a0df-5c46-b2bf-ea5cd02a41fc",
+        "name": "Create Video",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          900,
+          160
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://renderer:8000/videos",
+          "options": {
+            "response": {
+              "response": {
+                "neverError": true
+              }
+            }
+          },
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ chat_id: $json.chat_id, topic: $json.text }) }}"
+        },
+        "onError": "continueErrorOutput"
+      },
+      {
+        "id": "2800f577-f63c-57d4-8044-71b11ec39f71",
+        "name": "Set Narrator",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          900,
+          320
+        ],
+        "parameters": {
+          "method": "PUT",
+          "url": "=http://renderer:8000/videos/{{ $json.video_id }}/narrator",
+          "options": {
+            "response": {
+              "response": {
+                "neverError": true
+              }
+            }
+          },
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ lang: $json.lang, voice: $json.voice }) }}"
+        },
+        "onError": "continueErrorOutput"
+      },
+      {
+        "id": "5a8eea60-a287-5f20-96ae-bb48cacebc3f",
+        "name": "Narrator Set",
+        "type": "n8n-nodes-base.switch",
+        "typeVersion": 3.2,
+        "position": [
+          1120,
+          320
+        ],
+        "parameters": {
+          "mode": "expression",
+          "numberOutputs": 2,
+          "output": "={{ !($json.message || $json.media || $json.id) ? 1 : 0 }}"
+        }
+      },
+      {
+        "id": "ed634a31-2077-535e-ab57-7049d27c32ad",
+        "name": "Build",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1340,
+          700
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://renderer:8000/videos/{{ $('Parse').first().json.video_id }}/requests/{{ $('Parse').first().json.ai.kind }}",
+          "options": {
+            "response": {
+              "response": {
+                "neverError": true
+              }
+            }
+          },
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ mode: $('Parse').first().json.ai.mode, instruction: $('Parse').first().json.ai.instruction, field: $('Parse').first().json.ai.field }) }}"
+        },
+        "onError": "continueErrorOutput"
+      },
+      {
+        "id": "262aaf7b-a595-5a91-8240-f3cecacc59ca",
+        "name": "Built",
+        "type": "n8n-nodes-base.switch",
+        "typeVersion": 3.2,
+        "position": [
+          1560,
+          700
+        ],
+        "parameters": {
+          "mode": "expression",
+          "numberOutputs": 2,
+          "output": "={{ $json.model ? 0 : 1 }}"
+        }
+      },
+      {
+        "id": "4f7a8097-05bd-50cb-9190-2583cb86535a",
+        "name": "Claude",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1780,
+          620
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "https://api.anthropic.com/v1/messages",
+          "authentication": "predefinedCredentialType",
+          "nodeCredentialType": "anthropicApi",
+          "sendHeaders": true,
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "anthropic-version",
+                "value": "2023-06-01"
+              }
+            ]
+          },
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify($json) }}",
+          "options": {
+            "timeout": 600000,
+            "response": {
+              "response": {
+                "neverError": true
+              }
+            }
+          }
+        },
+        "credentials": {
+          "anthropicApi": {
+            "id": "shortsAnthropic01",
+            "name": "Anthropic"
+          }
+        },
+        "onError": "continueErrorOutput"
+      },
+      {
+        "id": "e3806f58-c56a-551d-9d80-49bef6a7f528",
+        "name": "Save",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          2000,
+          620
+        ],
+        "parameters": {
+          "method": "PUT",
+          "url": "=http://renderer:8000/videos/{{ $('Parse').first().json.video_id }}/{{ $('Parse').first().json.ai.kind }}",
+          "options": {
+            "response": {
+              "response": {
+                "neverError": true
+              }
+            }
+          },
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ response: $json, field: $('Parse').first().json.ai.field }) }}"
+        },
+        "onError": "continueErrorOutput"
+      },
+      {
+        "id": "20ad9450-06ec-5b58-a365-0cc0377f9211",
+        "name": "Saved",
+        "type": "n8n-nodes-base.switch",
+        "typeVersion": 3.2,
+        "position": [
+          2220,
+          620
+        ],
+        "parameters": {
+          "mode": "expression",
+          "numberOutputs": 2,
+          "output": "={{ !($json.message || $json.media || $json.id) ? 1 : 0 }}"
+        }
+      },
+      {
+        "id": "13073523-31d5-5d56-a1cf-e7c092ba3af5",
+        "name": "Build Fix",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1340,
+          900
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://renderer:8000/videos/{{ $('Parse').first().json.video_id }}/requests/{{ $('Parse').first().json.ai.kind }}",
+          "options": {
+            "response": {
+              "response": {
+                "neverError": true
+              }
+            }
+          },
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ mode: $('Parse').first().json.ai.mode, instruction: $('Parse').first().json.ai.instruction, field: $('Parse').first().json.ai.field, rejected: { response: $('Claude').first().json, error: $json.detail ?? $json } }) }}"
+        },
+        "onError": "continueErrorOutput"
+      },
+      {
+        "id": "afc428cb-e29e-5db4-93fe-9703f2ffe6af",
+        "name": "Built Fix",
+        "type": "n8n-nodes-base.switch",
+        "typeVersion": 3.2,
+        "position": [
+          1560,
+          900
+        ],
+        "parameters": {
+          "mode": "expression",
+          "numberOutputs": 2,
+          "output": "={{ $json.model ? 0 : 1 }}"
+        }
+      },
+      {
+        "id": "d94e5cba-4b0b-5425-9154-70f6fc907525",
+        "name": "Claude Fix",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1780,
+          900
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "https://api.anthropic.com/v1/messages",
+          "authentication": "predefinedCredentialType",
+          "nodeCredentialType": "anthropicApi",
+          "sendHeaders": true,
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "anthropic-version",
+                "value": "2023-06-01"
+              }
+            ]
+          },
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify($json) }}",
+          "options": {
+            "timeout": 600000,
+            "response": {
+              "response": {
+                "neverError": true
+              }
+            }
+          }
+        },
+        "credentials": {
+          "anthropicApi": {
+            "id": "shortsAnthropic01",
+            "name": "Anthropic"
+          }
+        },
+        "onError": "continueErrorOutput"
+      },
+      {
+        "id": "79c8f533-b69b-54f8-8168-4a69476db49d",
+        "name": "Save Fix",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          2000,
+          900
+        ],
+        "parameters": {
+          "method": "PUT",
+          "url": "=http://renderer:8000/videos/{{ $('Parse').first().json.video_id }}/{{ $('Parse').first().json.ai.kind }}",
+          "options": {
+            "response": {
+              "response": {
+                "neverError": true
+              }
+            }
+          },
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ response: $json, field: $('Parse').first().json.ai.field }) }}"
+        },
+        "onError": "continueErrorOutput"
+      },
+      {
+        "id": "15213426-6241-5586-aba0-827aabc6981d",
+        "name": "After AI",
+        "type": "n8n-nodes-base.switch",
+        "typeVersion": 3.2,
+        "position": [
+          2440,
+          700
+        ],
+        "parameters": {
+          "mode": "expression",
+          "numberOutputs": 2,
+          "output": "={{ !(!($json.message || $json.media || $json.id)) && $('Parse').first().json.ai.kind === 'scenes' ? 0 : 1 }}"
+        }
+      },
+      {
+        "id": "afee2691-2668-5e94-b104-c821cf28ab7a",
+        "name": "Render Preview",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          2660,
+          620
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://renderer:8000/videos/{{ $('Parse').first().json.video_id }}/render",
+          "options": {
+            "timeout": 1800000,
+            "response": {
+              "response": {
+                "neverError": true
+              }
+            }
+          },
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ quality: 'preview' }) }}"
+        },
+        "onError": "continueErrorOutput"
+      },
+      {
+        "id": "68266222-4dc8-5f46-8b01-430d8879cad9",
+        "name": "Make Voice",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          900,
+          1100
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://renderer:8000/videos/{{ $json.video_id }}/voice",
+          "options": {
+            "timeout": 600000,
+            "response": {
+              "response": {
+                "neverError": true
+              }
+            }
+          },
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ next: $json.next }) }}"
+        },
+        "onError": "continueErrorOutput"
+      },
+      {
+        "id": "f6efab9e-92e8-5ae1-bda9-7201f1068129",
+        "name": "Render Final",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          900,
+          1260
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://renderer:8000/videos/{{ $json.video_id }}/render",
+          "options": {
+            "timeout": 1800000,
+            "response": {
+              "response": {
+                "neverError": true
+              }
+            }
+          },
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ quality: 'final' }) }}"
+        },
+        "onError": "continueErrorOutput"
+      },
+      {
+        "id": "41c23ceb-e557-5aea-8e94-ba701dc2aad6",
+        "name": "Rendered",
+        "type": "n8n-nodes-base.switch",
+        "typeVersion": 3.2,
+        "position": [
+          1120,
+          1260
+        ],
+        "parameters": {
+          "mode": "expression",
+          "numberOutputs": 2,
+          "output": "={{ !($json.message || $json.media || $json.id) ? 1 : 0 }}"
+        }
+      },
+      {
+        "id": "3fd64e57-eaa9-5634-8b61-5ce84d0ddfb4",
+        "name": "Send Final",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1340,
+          1260
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://tg-proxy:8080/sendVideo",
+          "options": {
+            "timeout": 600000
+          },
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, video: 'file://' + $json.media.path, caption: $json.media.caption }) }}"
+        }
+      },
+      {
+        "id": "1dfd1e5c-4d0b-54f2-818f-70b10cc544e9",
+        "name": "Has Meta",
+        "type": "n8n-nodes-base.switch",
+        "typeVersion": 3.2,
+        "position": [
+          1560,
+          1260
+        ],
+        "parameters": {
+          "mode": "expression",
+          "numberOutputs": 2,
+          "output": "={{ $('Render Final').first().json.has_meta ? 0 : 1 }}"
+        }
+      },
+      {
+        "id": "c01e323d-9acc-5654-b3be-c4444c958acb",
+        "name": "Package",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1780,
+          1260
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://renderer:8000/videos/{{ $('Parse').first().json.video_id }}/package",
+          "options": {
+            "response": {
+              "response": {
+                "neverError": true
+              }
+            }
+          }
+        },
+        "onError": "continueErrorOutput"
+      },
+      {
+        "id": "ad0006a8-57fd-5bc4-b443-a752b1953860",
+        "name": "Own Meta",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          900,
+          1420
+        ],
+        "parameters": {
+          "method": "PUT",
+          "url": "=http://renderer:8000/videos/{{ $json.video_id }}/meta/{{ $json.field }}",
+          "options": {
+            "response": {
+              "response": {
+                "neverError": true
+              }
+            }
+          },
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ value: $json.value }) }}"
+        },
+        "onError": "continueErrorOutput"
+      },
+      {
+        "id": "5e8048d5-bf33-5eb7-86f2-1587a525c2a8",
+        "name": "Get File",
+        "type": "n8n-nodes-base.telegram",
+        "typeVersion": 1.2,
+        "position": [
+          900,
+          1580
+        ],
+        "parameters": {
+          "resource": "file",
+          "operation": "get",
+          "fileId": "={{ $json.file_id }}",
+          "download": false
+        },
+        "credentials": {
+          "telegramApi": {
+            "id": "shortsTelegram001",
+            "name": "Telegram local"
+          }
+        },
+        "onError": "continueErrorOutput"
+      },
+      {
+        "id": "0c8fbb00-edf0-5db2-a565-3085e1a2d644",
+        "name": "Own Cover",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1120,
+          1580
+        ],
+        "parameters": {
+          "method": "PUT",
+          "url": "=http://renderer:8000/videos/{{ $('Parse').first().json.video_id }}/thumbnail",
+          "options": {
+            "response": {
+              "response": {
+                "neverError": true
+              }
+            }
+          },
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ src: $json.result.file_path }) }}"
+        },
+        "onError": "continueErrorOutput"
+      },
+      {
+        "id": "e8fd23cf-daa4-5bb2-a272-897f3d4ceb74",
+        "name": "Publish",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          900,
+          1740
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://renderer:8000/videos/{{ $json.video_id }}/publish",
+          "options": {
+            "timeout": 1800000,
+            "response": {
+              "response": {
+                "neverError": true
+              }
+            }
+          },
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify($json.publish_at ? { publish_at: $json.publish_at } : { privacy: $json.privacy }) }}"
+        },
+        "onError": "continueErrorOutput"
+      },
+      {
+        "id": "e3ba82ac-da73-59f4-805a-1eeced5be892",
+        "name": "Send Ask",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          900,
+          1900
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://tg-proxy:8080/sendMessage",
+          "options": {},
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ chat_id: $json.chat_id, text: $json.prompt, reply_markup: { force_reply: true } }) }}"
+        }
+      },
+      {
+        "id": "aa196a09-328b-5e4b-b9cd-73765ad4b815",
+        "name": "Get Channel",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          900,
+          2060
+        ],
+        "parameters": {
+          "method": "GET",
+          "url": "=http://renderer:8000/channel",
+          "options": {
+            "response": {
+              "response": {
+                "neverError": true
+              }
+            }
+          }
+        },
+        "onError": "continueErrorOutput"
+      },
+      {
+        "id": "9156c287-41ef-5d71-94dd-0a6b5fec9204",
+        "name": "Send Channel",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1120,
+          2060
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://tg-proxy:8080/sendMessage",
+          "options": {},
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: 'Інструкції для всіх відео:\\n\\n' + ($json.text || 'поки немає'), reply_markup: { inline_keyboard: [[{ text: 'Змінити', callback_data: 'c:edit' }, { text: 'Очистити', callback_data: 'c:clear' }]] } }) }}"
+        }
+      },
+      {
+        "id": "ca5bfade-77dd-597e-ad60-ec8811268a1e",
+        "name": "Put Channel",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          900,
+          2220
+        ],
+        "parameters": {
+          "method": "PUT",
+          "url": "=http://renderer:8000/channel",
+          "options": {
+            "response": {
+              "response": {
+                "neverError": true
+              }
+            }
+          },
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ text: $json.text }) }}"
+        },
+        "onError": "continueErrorOutput"
+      },
+      {
+        "id": "55f823fd-8fbb-51ef-a5d9-5c669f68364b",
+        "name": "Send Channel Saved",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1120,
+          2220
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://tg-proxy:8080/sendMessage",
+          "options": {},
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: $json.detail ? 'Не збережено: ' + String($json.detail ?? JSON.stringify($json)).slice(0, 800) : 'Збережено. Нові сценарії, сцени й описи враховуватимуть ці інструкції.' }) }}"
+        }
+      },
+      {
+        "id": "f4684e65-68dd-5183-8b47-be4f9435c556",
+        "name": "Delete Channel",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          900,
+          2380
+        ],
+        "parameters": {
+          "method": "DELETE",
+          "url": "=http://renderer:8000/channel",
+          "options": {
+            "response": {
+              "response": {
+                "neverError": true
+              }
+            }
+          }
+        },
+        "onError": "continueErrorOutput"
+      },
+      {
+        "id": "069dfb4d-4b90-5541-8224-758f464f62a6",
+        "name": "Send Channel Cleared",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1120,
+          2380
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "=http://tg-proxy:8080/sendMessage",
+          "options": {},
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ chat_id: $('Parse').first().json.chat_id, text: 'Інструкції очищено.' }) }}"
+        }
+      },
+      {
+        "id": "8b8f910a-55d3-54c3-9afe-ee3281a1f7b1",
+        "name": "Daily",
+        "type": "n8n-nodes-base.scheduleTrigger",
+        "typeVersion": 1.2,
+        "position": [
+          0,
+          2600
+        ],
+        "parameters": {
+          "rule": {
+            "interval": [
+              {
+                "triggerAtHour": 4
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "60941a58-d16f-5064-867c-399737ccdfbe",
+        "name": "Delete Old Videos",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          220,
+          2600
+        ],
+        "parameters": {
+          "method": "DELETE",
+          "url": "=http://renderer:8000/videos?inactive_days=7",
+          "options": {}
+        }
+      }
+    ],
+    "connections": {
+      "Telegram Trigger": {
+        "main": [
+          [
+            {
+              "node": "Allowed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Allowed": {
+        "main": [
+          [
+            {
+              "node": "Parse",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Parse": {
+        "main": [
+          [
+            {
+              "node": "Has Query",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "Route",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Has Query": {
+        "main": [
+          [
+            {
+              "node": "Answer Callback",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Result": {
+        "main": [
+          [
+            {
+              "node": "Reply",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Reply": {
+        "main": [
+          [
+            {
+              "node": "Send Problem",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Media",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Message",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Send Media": {
+        "main": [
+          [
+            {
+              "node": "Send Message",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Route": {
+        "main": [
+          [
+            {
+              "node": "Send Text",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Create Video",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Set Narrator",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Build",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Make Voice",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Render Final",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Own Meta",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Get File",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Publish",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Ask",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Get Channel",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Put Channel",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Delete Channel",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Create Video": {
+        "main": [
+          [
+            {
+              "node": "Result",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Set Narrator": {
+        "main": [
+          [
+            {
+              "node": "Narrator Set",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Narrator Set": {
+        "main": [
+          [
+            {
+              "node": "Build",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Result",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Build": {
+        "main": [
+          [
+            {
+              "node": "Built",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Claude": {
+        "main": [
+          [
+            {
+              "node": "Save",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Save": {
+        "main": [
+          [
+            {
+              "node": "Saved",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Build Fix": {
+        "main": [
+          [
+            {
+              "node": "Built Fix",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Claude Fix": {
+        "main": [
+          [
+            {
+              "node": "Save Fix",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Save Fix": {
+        "main": [
+          [
+            {
+              "node": "After AI",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Render Preview": {
+        "main": [
+          [
+            {
+              "node": "Result",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Built": {
+        "main": [
+          [
+            {
+              "node": "Claude",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Result",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Saved": {
+        "main": [
+          [
+            {
+              "node": "After AI",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Build Fix",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Built Fix": {
+        "main": [
+          [
+            {
+              "node": "Claude Fix",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Result",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "After AI": {
+        "main": [
+          [
+            {
+              "node": "Render Preview",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Result",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Make Voice": {
+        "main": [
+          [
+            {
+              "node": "Result",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Render Final": {
+        "main": [
+          [
+            {
+              "node": "Rendered",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Package": {
+        "main": [
+          [
+            {
+              "node": "Result",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Rendered": {
+        "main": [
+          [
+            {
+              "node": "Send Final",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Result",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Send Final": {
+        "main": [
+          [
+            {
+              "node": "Has Meta",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Has Meta": {
+        "main": [
+          [
+            {
+              "node": "Package",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Build",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Own Meta": {
+        "main": [
+          [
+            {
+              "node": "Result",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Own Cover": {
+        "main": [
+          [
+            {
+              "node": "Result",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Get File": {
+        "main": [
+          [
+            {
+              "node": "Own Cover",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Publish": {
+        "main": [
+          [
+            {
+              "node": "Result",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Get Channel": {
+        "main": [
+          [
+            {
+              "node": "Send Channel",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Put Channel": {
+        "main": [
+          [
+            {
+              "node": "Send Channel Saved",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Delete Channel": {
+        "main": [
+          [
+            {
+              "node": "Send Channel Cleared",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send Failed",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Daily": {
+        "main": [
+          [
+            {
+              "node": "Delete Old Videos",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "saveDataSuccessExecution": "none"
+    }
+  }
+]

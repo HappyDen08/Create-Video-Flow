@@ -1,0 +1,114 @@
+x-n8n-env: &n8n-env
+  DB_TYPE: postgresdb
+  DB_POSTGRESDB_HOST: postgres
+  DB_POSTGRESDB_DATABASE: n8n
+  DB_POSTGRESDB_USER: n8n
+  DB_POSTGRESDB_PASSWORD: ${POSTGRES_PASSWORD:?}
+  N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?}
+
+services:
+  telegram-bot-api:
+    image: aiogram/telegram-bot-api:10.5
+    environment:
+      TELEGRAM_API_ID: ${TELEGRAM_API_ID:?}
+      TELEGRAM_API_HASH: ${TELEGRAM_API_HASH:?}
+      TELEGRAM_LOCAL: "1"
+      TELEGRAM_WORK_DIR: /data/tg
+    volumes:
+      - tg-files:/data/tg
+      # voiceovers, videos and covers are sent by local path (file://), not uploaded through n8n
+      - ./data/videos:/data/videos:ro
+
+  # n8n's Telegram node cannot send a dynamic inline keyboard; n8n calls the Bot API
+  # through this proxy for those messages, so the token stays out of the workflow
+  tg-proxy:
+    image: nginxinc/nginx-unprivileged:1.30.6-alpine
+    depends_on:
+      - telegram-bot-api
+    environment:
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:?}
+    volumes:
+      - ./tg-proxy/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+
+  # n8n's own database; the videos live in the renderer's files
+  postgres:
+    image: postgres:17.12-alpine
+    environment:
+      POSTGRES_USER: n8n
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: n8n
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U n8n -d n8n"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  renderer:
+    build: ./renderer
+    depends_on:
+      - remotion
+    # gid of telegram-bot-api: its downloaded files are group-readable only
+    group_add:
+      - "101"
+    environment:
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:?}
+      DEEPGRAM_API_KEY: ${DEEPGRAM_API_KEY:?}
+      # empty until YouTube is set up; publishing then says what is missing
+      YOUTUBE_CLIENT_ID: ${YOUTUBE_CLIENT_ID:-}
+      YOUTUBE_CLIENT_SECRET: ${YOUTUBE_CLIENT_SECRET:-}
+      YOUTUBE_REFRESH_TOKEN: ${YOUTUBE_REFRESH_TOKEN:-}
+    volumes:
+      - ./data:/data
+      - tg-files:/data/tg:ro
+
+  # draws the videos and covers in a headless browser from the scenes the renderer sends it
+  remotion:
+    build: ./remotion
+    volumes:
+      - ./data/videos:/data/videos
+
+  n8n-init:
+    image: n8nio/n8n:2.49.8
+    depends_on:
+      postgres:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "/init/init.sh"]
+    environment:
+      <<: *n8n-env
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:?}
+      ALLOWED_TG_USER_IDS: ${ALLOWED_TG_USER_IDS:?}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:?}
+    volumes:
+      - n8n-data:/home/node/.n8n
+      - ./n8n:/init:ro
+
+  n8n:
+    image: n8nio/n8n:2.49.8
+    depends_on:
+      n8n-init:
+        condition: service_completed_successfully
+      tg-proxy:
+        condition: service_started
+      renderer:
+        condition: service_started
+    # 5678 is taken by the Reels bot on the same server
+    ports:
+      - "127.0.0.1:5679:5678"
+    environment:
+      <<: *n8n-env
+      WEBHOOK_URL: http://n8n:5678/
+      N8N_INSTANCE_OWNER_MANAGED_BY_ENV: "true"
+      N8N_INSTANCE_OWNER_EMAIL: ${N8N_OWNER_EMAIL:?}
+      N8N_INSTANCE_OWNER_PASSWORD_HASH: ${N8N_OWNER_PASSWORD_HASH:?}
+      N8N_INSTANCE_OWNER_FIRST_NAME: Owner
+      N8N_INSTANCE_OWNER_LAST_NAME: Owner
+    volumes:
+      - n8n-data:/home/node/.n8n
+
+volumes:
+  tg-files:
+  pg-data:
+  n8n-data:
