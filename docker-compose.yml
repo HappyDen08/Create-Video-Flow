@@ -80,8 +80,6 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      tg-proxy:
-        condition: service_started
     entrypoint: ["/bin/sh", "/init/init.sh"]
     environment:
       <<: *n8n-env
@@ -105,6 +103,11 @@ services:
     # 5678 is taken by the Reels bot on the same server
     ports:
       - "127.0.0.1:5679:5678"
+    # the local Bot API resolves the webhook host once and keeps that IP, and n8n registers the webhook
+    # only the first time, so n8n keeps one address across recreates
+    networks:
+      default:
+        ipv4_address: 172.27.0.10
     environment:
       <<: *n8n-env
       WEBHOOK_URL: http://n8n:5678/
@@ -117,6 +120,13 @@ services:
       - n8n-data:/home/node/.n8n
 
 networks:
+  # the subnet this network already had on the server; containers get addresses from ip_range,
+  # which leaves n8n's fixed one free
+  default:
+    ipam:
+      config:
+        - subnet: 172.27.0.0/16
+          ip_range: 172.27.1.0/24
   render:
     internal: true
 
