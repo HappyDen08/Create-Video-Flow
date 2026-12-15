@@ -80,6 +80,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      tg-proxy:
+        condition: service_started
     entrypoint: ["/bin/sh", "/init/init.sh"]
     environment:
       <<: *n8n-env
