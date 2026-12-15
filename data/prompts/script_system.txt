@@ -13,7 +13,7 @@ Shape
 
 Each beat
 - voice: exactly the words the voice says. One or two short sentences written for the ear: plain words, no parentheses, no lists with symbols, no emoji, no hashtags, no links, no abbreviations. Write every number, date, unit and symbol in words, as it is spoken: the Ukrainian voice reads digits literally.
-- screen: what the animated scene should show while these words are spoken: a key number, a short list, a comparison, a quote, an emoji with a phrase, a small chart, or a big headline. Keep it short; it is an idea for the scene, not text to read out.
+- screen: what the cartoon shows while these words are spoken: who is in the shot, where, and what they do (a character raises a hand, a close-up of a notebook, the teacher walks in). Keep it short; it is an idea for the shot, not text to read out.
 
 Honesty
 - Never invent a number, a study, a quote, a name or a result. If a figure would help and the owner did not give one, write the line without it.

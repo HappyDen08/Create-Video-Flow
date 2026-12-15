@@ -6,7 +6,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
-from app.plans import Lang, Meta, Scenes, Script, Timeline
+from app.plans import Animation, Lang, Meta, Script, Timeline
 from pydantic import BaseModel
 
 DATA = Path("/data")
@@ -33,7 +33,7 @@ class Video(BaseModel):
     voice: str | None = None
     script: Script | None = None
     timeline: Timeline | None = None
-    scenes: Scenes | None = None
+    animation: Animation | None = None
     preview: str | None = None
     final: str | None = None
     meta: Meta | None = None
@@ -111,15 +111,15 @@ def set_timeline(video: Video, timeline: Timeline | None) -> None:
     if video.timeline:
         remove_file(video, video.timeline.audio)
     video.timeline = timeline
-    set_scenes(video, None)
+    set_animation(video, None)
 
 
-def set_scenes(video: Video, scenes: Scenes | None) -> None:
-    video.scenes = scenes
+def set_animation(video: Video, animation: Animation | None) -> None:
+    video.animation = animation
     for name in (video.preview, video.final):
         remove_file(video, name)
     video.preview = video.final = None
-    # a generated cover takes the colours of the scenes
+    # a generated cover is a frame of the animation
     if not video.own_thumbnail:
         remove_thumbnail(video)
 

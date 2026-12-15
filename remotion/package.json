@@ -3,10 +3,10 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@remotion/bundler": "4.0.548",
     "@remotion/renderer": "4.0.548"
   },
   "devDependencies": {
-    "@remotion/bundler": "4.0.548",
     "@remotion/fonts": "4.0.548",
     "react": "19.3.1",
     "react-dom": "19.3.1",

@@ -4,11 +4,11 @@ from typing import Literal
 from app import claude, messages, render, store, voice, youtube
 from app.plans import (
     VOICES,
+    Animation,
     Lang,
     Meta,
-    Scenes,
     Script,
-    check_scenes,
+    check_animation,
     check_script,
     clean_tag,
 )
@@ -185,13 +185,14 @@ def make_voice(video_id: int, body: VoiceChoice):
 
 
 @app.put("/videos/{video_id}/scenes")
-def save_scenes(video_id: int, body: Answer):
-    scenes = answer(body.response, Scenes)
+def save_animation(video_id: int, body: Answer):
+    animation = answer(body.response, Animation)
     with store.editing(video_id) as video:
         if not video.timeline:
             raise ApiError(409, f"у відео {video_id} ще немає озвучки")
-        check(check_scenes, scenes, len(video.script.beats))
-        store.set_scenes(video, scenes)
+        check(check_animation, animation)
+        render.check(video, animation)
+        store.set_animation(video, animation)
         return {"id": video.id}
 
 
@@ -212,8 +213,8 @@ def render_video(video_id: int, body: RenderBody):
 def save_meta(video_id: int, body: Answer):
     meta = answer(body.response, Meta)
     with store.editing(video_id) as video:
-        if not video.scenes:
-            raise ApiError(409, f"у відео {video_id} ще немає сцен")
+        if not video.animation:
+            raise ApiError(409, f"у відео {video_id} ще немає анімації")
         cover_changed = video.meta is None or meta.thumbnail_text != video.meta.thumbnail_text
         video.meta = meta
         if cover_changed and (body.field == "thumbnail" or not video.own_thumbnail):

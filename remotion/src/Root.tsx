@@ -1,4 +1,4 @@
-import { Composition, Still } from 'remotion';
+import { Composition } from 'remotion';
 import { Short, Props } from './Short';
 import { Thumbnail, ThumbnailProps } from './Thumbnail';
 
@@ -12,11 +12,14 @@ export const Root = () => (
         durationInFrames: props.total, fps: props.fps, width: props.width, height: props.height,
       })}
     />
-    <Still
+    {/* a composition, not a Still, so the animation sees the video's fps at the cover frame */}
+    <Composition
       id="Thumbnail"
       component={Thumbnail}
       defaultProps={{} as ThumbnailProps}
-      calculateMetadata={({ props }) => ({ width: props.width, height: props.height })}
+      calculateMetadata={({ props }) => ({
+        durationInFrames: 1, fps: props.fps, width: props.width, height: props.height,
+      })}
     />
   </>
 );

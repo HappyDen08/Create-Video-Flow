@@ -62,12 +62,18 @@ services:
     volumes:
       - ./data:/data
       - tg-files:/data/tg:ro
+    networks:
+      - default
+      - render
 
-  # draws the videos and covers in a headless browser from the scenes the renderer sends it
+  # draws the videos and covers in a headless browser from the animation code Claude wrote;
+  # that code runs here, so this service has no internet and only the renderer reaches it
   remotion:
     build: ./remotion
     volumes:
       - ./data/videos:/data/videos
+    networks:
+      - render
 
   n8n-init:
     image: n8nio/n8n:2.49.8
@@ -107,6 +113,10 @@ services:
       N8N_INSTANCE_OWNER_LAST_NAME: Owner
     volumes:
       - n8n-data:/home/node/.n8n
+
+networks:
+  render:
+    internal: true
 
 volumes:
   tg-files:

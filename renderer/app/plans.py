@@ -1,4 +1,4 @@
-"""What the model plans (script, scenes, metadata) and what the renderer measures (timeline), with their limits."""
+"""What the model plans (script, animation, metadata) and what the renderer measures (timeline), with their limits."""
 
 import re
 from typing import Annotated, Literal
@@ -16,11 +16,9 @@ VOICE_LABELS = {
 MAX_SECONDS = 180  # a Short
 MAX_SCRIPT_CHARS = 2400
 
-SCENE_TYPES = ("title", "number", "list", "compare", "quote", "icon", "chart")
-PALETTES = ("midnight", "sunset", "ocean", "forest", "candy", "mono")
-BACKGROUNDS = ("gradient", "grid", "dots", "rays")
-TRANSITIONS = ("cut", "fade", "slide", "zoom", "wipe")
-DIRECTIONS = ("left", "right", "up", "down")
+# the animation runs where the frames are drawn, which has nothing else installed
+ANIMATION_IMPORTS = ("react", "remotion")
+MAX_ANIMATION_CHARS = 300_000
 
 
 def no_angle_brackets(value: str) -> str:
@@ -69,61 +67,21 @@ class Timeline(BaseModel):
     captions: list[Caption]
 
 
-class Bar(BaseModel):
-    label: str = Field(min_length=1, max_length=14)
-    value: float = Field(ge=0, le=1e12)
+class Animation(BaseModel):
+    code: str = Field(min_length=1, max_length=MAX_ANIMATION_CHARS)
 
 
-class Scene(BaseModel):
-    type: Literal[SCENE_TYPES]
-    background: Literal[BACKGROUNDS]
-    transition: Literal[TRANSITIONS]
-    direction: Literal[DIRECTIONS]
-    kicker: str = Field(max_length=32)
-    title: str = Field(max_length=90)
-    value: str = Field(max_length=10)
-    label: str = Field(max_length=40)
-    items: list[Annotated[str, Field(min_length=1, max_length=32)]] = Field(max_length=4)
-    left: str = Field(max_length=24)
-    right: str = Field(max_length=24)
-    emoji: str = Field(max_length=8)
-    bars: list[Bar] = Field(max_length=5)
-
-    @model_validator(mode="after")
-    def has_what_its_type_shows(self):
-        missing = [name for name in REQUIRED[self.type] if not getattr(self, name)]
-        if missing:
-            raise ValueError(f"a {self.type} scene needs {', '.join(missing)}")
-        if self.type in ("title", "icon") and len(self.title) > 48:
-            raise ValueError(f"the title of a {self.type} scene has more than 48 characters")
-        if self.type == "list" and len(self.items) < 2:
-            raise ValueError("a list scene needs 2 to 4 items")
-        if self.type == "chart" and len(self.bars) < 2:
-            raise ValueError("a chart scene needs 2 to 5 bars")
-        if self.emoji and re.search(r"[\w\s]", self.emoji):
-            raise ValueError("emoji must be one emoji, without letters, digits or spaces")
-        return self
-
-
-REQUIRED = {
-    "title": ("title",),
-    "number": ("value", "label"),
-    "list": ("title", "items"),
-    "compare": ("left", "right"),
-    "quote": ("title",),
-    "icon": ("emoji", "title"),
-    "chart": ("title", "bars"),
-}
-
-
-class Scenes(BaseModel):
-    palette: Literal[PALETTES]
-    scenes: list[Scene]
-
-
-def check_scenes(scenes: Scenes, beats: int) -> None:
-    if len(scenes.scenes) != beats:
-        raise ValueError(f"there are {len(scenes.scenes)} scenes for {beats} beats; give exactly one scene per beat")
+def check_animation(animation: Animation) -> None:
+    code = animation.code
+    imported = set(re.findall(r"""\bfrom\s*['"]([^'"]+)['"]""", code))
+    other = sorted(imported - set(ANIMATION_IMPORTS))
+    if other:
+        raise ValueError(f"the code imports {', '.join(other)}; only react and remotion are available")
+    if re.search(r"\brequire\s*\(|\bimport\s*\(", code):
+        raise ValueError("the code loads modules at run time; use static imports from react and remotion only")
+    for name in ("Animation", "coverFrame"):
+        if not re.search(rf"\bexport\s+(?:const|function)\s+{name}\b", code):
+            raise ValueError(f"the code does not export {name}")
 
 
 def tags_length(tags: list[str]) -> int:

@@ -1,4 +1,4 @@
-"""Requests to Claude for the script, the scenes and the metadata, and the parsing of its answers.
+"""Requests to Claude for the script, the animation and the metadata, and the parsing of its answers.
 
 n8n sends the request with its Anthropic credential; the renderer builds it and checks the answer."""
 
@@ -7,14 +7,16 @@ import os
 from pathlib import Path
 from typing import Literal
 
-from app import plans
+from app import render
 from app.plans import LANGUAGES
 from app.store import ApiError, Video, channel
 
 Kind = Literal["script", "scenes", "meta"]
 Mode = Literal["new", "variant", "edit"]
 PROMPTS = Path("/data/prompts")
-MAX_TOKENS = 16000
+# the animation is a whole program: at high effort its thinking alone took 64000 tokens
+MAX_TOKENS = {"script": 16000, "scenes": 128000, "meta": 16000}
+EFFORT = {"script": "high", "scenes": "medium", "meta": "high"}
 
 STRING = {"type": "string"}
 
@@ -29,18 +31,7 @@ def strict(properties: dict) -> dict:
 
 SCHEMAS = {
     "script": strict({"beats": array(strict({"voice": STRING, "screen": STRING}))}),
-    "scenes": strict({
-        "palette": {"type": "string", "enum": list(plans.PALETTES)},
-        "scenes": array(strict({
-            "type": {"type": "string", "enum": list(plans.SCENE_TYPES)},
-            "background": {"type": "string", "enum": list(plans.BACKGROUNDS)},
-            "transition": {"type": "string", "enum": list(plans.TRANSITIONS)},
-            "direction": {"type": "string", "enum": list(plans.DIRECTIONS)},
-            "kicker": STRING, "title": STRING, "value": STRING, "label": STRING,
-            "items": array(STRING), "left": STRING, "right": STRING, "emoji": STRING,
-            "bars": array(strict({"label": STRING, "value": {"type": "number"}})),
-        })),
-    }),
+    "scenes": strict({"code": STRING}),
     "meta": strict({"title": STRING, "description": STRING, "tags": array(STRING), "thumbnail_text": STRING}),
 }
 FIELD_NAMES = {"title": "title", "description": "description", "tags": "tags", "thumbnail": "thumbnail_text"}
@@ -71,14 +62,19 @@ def beats_text(video: Video) -> str:
 def context(kind: Kind, video: Video) -> str:
     text = f"Topic and direction from the owner:\n{video.topic}\n\nLanguage of the video: {LANGUAGES[video.lang]}."
     if kind == "scenes":
-        text += "\n\nThe script, with the exact time each beat is spoken:\n" + beats_text(video)
+        frames = render.beats(video)
+        text += (
+            "\n\nThe script, with the exact time each beat is spoken. beats[i] in the props is beat i + 1: "
+            f"{json.dumps(frames)} (frames at {render.FPS} fps, {sum(b['frames'] for b in frames)} in all).\n"
+            + beats_text(video)
+        )
     elif kind == "meta":
         text += "\n\nThe script of the Short:\n" + beats_text(video)
     return text
 
 
 def current(kind: Kind, video: Video) -> str:
-    value = {"script": video.script, "scenes": video.scenes, "meta": video.meta}[kind]
+    value = {"script": video.script, "scenes": video.animation, "meta": video.meta}[kind]
     if value is None:
         raise ApiError(409, f"у відео {video.id} ще немає цього кроку, щоб його змінювати")
     return value.model_dump_json()
@@ -131,10 +127,10 @@ def request(kind: Kind, video: Video, mode: Mode, instruction: str | None, field
         )
     return {
         "model": os.environ["ANTHROPIC_MODEL"],
-        "max_tokens": MAX_TOKENS,
+        "max_tokens": MAX_TOKENS[kind],
         "thinking": {"type": "adaptive"},
         "system": system(kind),
-        "output_config": {"effort": "high", "format": {"type": "json_schema", "schema": SCHEMAS[kind]}},
+        "output_config": {"effort": EFFORT[kind], "format": {"type": "json_schema", "schema": SCHEMAS[kind]}},
         "messages": [{"role": "user", "content": [{"type": "text", "text": text}]}],
     }
 

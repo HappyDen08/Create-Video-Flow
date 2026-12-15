@@ -2,11 +2,12 @@ import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
-import { renderMedia, renderStill, selectComposition } from '@remotion/renderer';
+import { BundlerInternals } from '@remotion/bundler';
+import { openBrowser, renderMedia, renderStill, selectComposition } from '@remotion/renderer';
 
 const PORT = 3000;
 const VIDEOS = '/data/videos';
-const MAX_BODY = 1_000_000;
+const MAX_BODY = 2_000_000;
 // the browser that draws the frames reads the voiceover from this server
 const MEDIA = `http://127.0.0.1:${PORT}/media`;
 const TYPES = { '.m4a': 'audio/mp4', '.mp3': 'audio/mpeg', '.wav': 'audio/wav' };
@@ -50,11 +51,42 @@ const target = (output, ext) => {
   return file;
 };
 
+// the animation Claude wrote, TSX to the CommonJS the compositions load; it runs in the page that draws the frames
+async function withProgram({ code, ...props }) {
+  if (typeof code !== 'string') throw Object.assign(new Error('code must be a string'), { status: 422 });
+  try {
+    const { code: program } = await BundlerInternals.esbuild.transform(code, { loader: 'tsx', format: 'cjs', target: 'es2022' });
+    return { ...props, program, media: MEDIA };
+  } catch (error) {
+    throw Object.assign(new Error(`the code does not compile: ${error.message}`), { status: 422 });
+  }
+}
+
+// draws the given frames, so a broken animation is found before the long render
+async function check(req, res) {
+  const { props, frames } = await readJson(req);
+  const inputProps = await withProgram(props);
+  const composition = await selectComposition({ serveUrl: BUNDLE, id: 'Short', inputProps });
+  const browser = await openBrowser('chrome');
+  try {
+    for (const frame of frames) {
+      try {
+        await renderStill({ composition, serveUrl: BUNDLE, frame, inputProps, puppeteerInstance: browser, imageFormat: 'jpeg' });
+      } catch (error) {
+        throw Object.assign(new Error(`frame ${frame}: ${error.message}`), { status: 422 });
+      }
+    }
+  } finally {
+    await browser.close({ silent: true });
+  }
+  send(res, 200, {});
+}
+
 async function render(req, res) {
   const { props, output, scale } = await readJson(req);
   const outputLocation = target(output, '.mp4');
   if (!SCALES.includes(scale)) return send(res, 422, { detail: `scale must be one of ${SCALES}` });
-  const inputProps = { ...props, media: MEDIA };
+  const inputProps = await withProgram(props);
   const composition = await selectComposition({ serveUrl: BUNDLE, id: 'Short', inputProps });
   // one tab: the server shares its memory with the Reels bot
   await renderMedia({
@@ -67,16 +99,23 @@ async function render(req, res) {
 async function still(req, res) {
   const { props, output } = await readJson(req);
   const outputLocation = target(output, '.jpg');
-  const composition = await selectComposition({ serveUrl: BUNDLE, id: 'Thumbnail', inputProps: props });
-  await renderStill({ composition, serveUrl: BUNDLE, output: outputLocation, inputProps: props, imageFormat: 'jpeg', jpegQuality: 92 });
+  const inputProps = await withProgram(props);
+  const composition = await selectComposition({ serveUrl: BUNDLE, id: 'Thumbnail', inputProps });
+  await renderStill({ composition, serveUrl: BUNDLE, output: outputLocation, inputProps, imageFormat: 'jpeg', jpegQuality: 92 });
   send(res, 200, {});
 }
 
 http.createServer((req, res) => {
   const route = req.method === 'GET' && req.url.startsWith('/media/') ? media
     : req.method === 'POST' && req.url === '/render' ? render
-      : req.method === 'POST' && req.url === '/still' ? still : null;
+      : req.method === 'POST' && req.url === '/still' ? still
+        : req.method === 'POST' && req.url === '/check' ? check : null;
   if (!route) return send(res, 404, { detail: 'not found' });
+  // the animation runs in a page on this machine; a browser sends a JSON POST across origins only after a
+  // CORS preflight this server never answers, so that page cannot start renders of its own
+  if (req.method === 'POST' && req.headers['content-type'] !== 'application/json') {
+    return send(res, 415, { detail: 'content-type must be application/json' });
+  }
   route(req, res).catch((error) => {
     console.error(error);
     if (!res.headersSent) send(res, error.status ?? 500, { detail: String(error?.message ?? error).slice(0, 1000) });

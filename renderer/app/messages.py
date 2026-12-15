@@ -47,7 +47,7 @@ def voice(video: Video) -> tuple[dict, dict]:
     media = {"method": "sendAudio", "field": "audio", "path": f"/data/videos/{video.id}/{video.timeline.audio}",
              "caption": f"Відео {video.id}: озвучка, {VOICE_LABELS[video.voice]}"}
     return media, message(
-        header(video, "озвучка") + f"Тривалість {video.timeline.total:.0f} с. Далі я підберу сцени й зроблю превʼю.",
+        header(video, "озвучка") + f"Тривалість {video.timeline.total:.0f} с. Далі я намалюю анімацію й зроблю превʼю.",
         [button("Далі: превʼю", f"va:{video.id}")],
         [button("Правки тексту", f"e:{video.id}-script"), button("Інший голос", f"vo:{video.id}")],
     )
@@ -56,10 +56,9 @@ def voice(video: Video) -> tuple[dict, dict]:
 def preview(video: Video) -> tuple[dict, dict]:
     media = {"method": "sendVideo", "field": "video", "path": f"/data/videos/{video.id}/{video.preview}",
              "caption": f"Відео {video.id}: превʼю в половинній якості"}
-    kinds = ", ".join(s.type for s in video.scenes.scenes)
     return media, message(
-        header(video, "превʼю") + f"Сцени: {kinds}. Палітра: {video.scenes.palette}.\n"
-        "Затвердиш — зроблю фінальний рендер і назву, опис, теги, обкладинку.",
+        header(video, "превʼю") + "Затвердиш — зроблю фінальний рендер і назву, опис, теги, обкладинку.\n"
+        "У правках пиши, що змінити в кадрах: героїв, місце дії, рухи, написи.",
         [button("Затвердити", f"pa:{video.id}")],
         [button("Правки", f"e:{video.id}-scenes"), button("Інший варіант", f"pr:{video.id}")],
     )

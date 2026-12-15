@@ -21,7 +21,7 @@ ACTIONS = ["say", "topic", "narrator", "ai", "voice", "final", "own", "cover", "
 # the bot keeps no state in Telegram: a reply to a message that starts "Відео N · <label>." is that edit
 ASKS = {
     "script": ("правки сценарію", "Відповідай на це повідомлення: що змінити в сценарії."),
-    "scenes": ("правки сцен", "Відповідай на це повідомлення: що змінити в сценах, кольорах чи переходах."),
+    "scenes": ("правки анімації", "Відповідай на це повідомлення: що змінити в кадрах — героїв, місце дії, рухи, написи."),
     "title": ("правки назви", "Відповідай на це повідомлення: якою має бути назва."),
     "description": ("правки опису", "Відповідай на це повідомлення: що змінити в описі."),
     "tags": ("правки тегів", "Відповідай на це повідомлення: які теги додати чи прибрати."),
@@ -99,7 +99,8 @@ def claude(name, pos):
         "sendBody": True,
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify($json) }}",
-        "options": {"timeout": 600000, "response": {"response": {"neverError": True}}},
+        # the animation is a long answer: tens of thousands of tokens
+        "options": {"timeout": 1800000, "response": {"response": {"neverError": True}}},
     }, pos, AN, onError="continueErrorOutput")
     link(name, "Send Failed", 1)
     return name
@@ -139,7 +140,7 @@ if (u.callback_query) {
   else if (action === 'sa' || action === 'vo') set({ kind: 'voice', next: action === 'vo', notice: 'Озвучую.' });
   else if (action === 'sr') ai('script', 'variant', 'Пишу інший варіант.');
   else if (action === 'va' || action === 'pr') {
-    ai('scenes', action === 'va' ? 'new' : 'variant', 'Підбираю сцени й рендерю превʼю: кілька хвилин.');
+    ai('scenes', action === 'va' ? 'new' : 'variant', 'Малюю анімацію й рендерю превʼю: до пів години.');
   }
   else if (action === 'pa') {
     set({ kind: 'final', notice: 'Рендерю фінальну версію: кілька хвилин.' });
@@ -260,7 +261,7 @@ link("Set Narrator", "Narrator Set")
 link("Narrator Set", "Build", 0)
 link("Narrator Set", "Result", 1)
 
-# --- a script, scenes or metadata from Claude: new, another variant, or the owner's edits.
+# --- a script, an animation or metadata from Claude: new, another variant, or the owner's edits.
 # An answer the renderer rejects goes back to Claude once, with the reason.
 AI = P + ".ai"
 ASK_BODY = "{ mode: " + AI + ".mode, instruction: " + AI + ".instruction, field: " + AI + ".field"
@@ -269,14 +270,15 @@ SAVE_PATH = "/videos/{{ " + P + ".video_id }}/{{ " + AI + ".kind }}"
 renderer("Build", "POST", REQUEST_PATH, [1340, 700], body=ASK_BODY + " }")
 switch("Built", "$json.model ? 0 : 1", 2, [1560, 700])
 claude("Claude", [1780, 620])
-renderer("Save", "PUT", SAVE_PATH, [2000, 620], body="{ response: $json, field: " + AI + ".field }")
+# saving an animation draws a frame of every beat first
+renderer("Save", "PUT", SAVE_PATH, [2000, 620], body="{ response: $json, field: " + AI + ".field }", timeout=600000)
 switch("Saved", FAILED + " ? 1 : 0", 2, [2220, 620])
 renderer("Build Fix", "POST", REQUEST_PATH, [1340, 900],
          body=ASK_BODY + ", rejected: { response: $('Claude').first().json, error: $json.detail ?? $json } }")
 switch("Built Fix", "$json.model ? 0 : 1", 2, [1560, 900])
 claude("Claude Fix", [1780, 900])
-renderer("Save Fix", "PUT", SAVE_PATH, [2000, 900], body="{ response: $json, field: " + AI + ".field }")
-# scenes are shown as a preview
+renderer("Save Fix", "PUT", SAVE_PATH, [2000, 900], body="{ response: $json, field: " + AI + ".field }", timeout=600000)
+# an animation is shown as a preview
 switch("After AI", "!(" + FAILED + ") && " + AI + ".kind === 'scenes' ? 0 : 1", 2, [2440, 700])
 renderer("Render Preview", "POST", "/videos/{{ " + P + ".video_id }}/render", [2660, 620],
          body="{ quality: 'preview' }", timeout=1800000)
